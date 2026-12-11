@@ -1,47 +1,50 @@
-# Plasma WinPointer
+<p align="center">
+  <img src="packaging/icons/plasma-winpointer.svg" width="112" height="112" alt="Plasma WinPointer">
+</p>
 
-在 **Ubuntu / KDE Plasma 6 Wayland** 上原生复刻 **Windows 11 桌面指针弹道状态机**（含 1–20 档指针速度、提高指针精确度 EPP 开关），同时**完整保留游戏 Raw Input（Wayland `zwp_relative_pointer_v1` 与 XWayland `XI_RawMotion`）**的原生 KWin 插件 + Kirigami QML 控制面板 + 轻量 CLI。
+<h1 align="center">Plasma WinPointer</h1>
 
-## 架构概览
+<p align="center">Windows 11 pointer ballistics for KDE Plasma 6 Wayland — with untouched raw input for games.</p>
 
-1. **`plasma_winpointer_kwin.so`**（原生 KWin C++ 插件）
-   - 位于 `/usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/plugins/plasma_winpointer_kwin.so`。
-   - 通过受保护的 x86-64 ELF 导入表事务捕获逐份未合并的 `libinput` 报告，使用冻结的 Windows 11 Q16.16 定点引擎（来自 `windows-pointer-linux`）按 **Wayland 逻辑空间 96 DPI** 计算加速位移，消除 HiDPI（125%/150%/200%）双重缩放。
-   - **双通道分离重放**：桌面与游戏 2D 菜单光标走 Windows 11 加速位移，游戏 3D Raw Input 通道原样透传未加速硬件 counts；内置 `ZeroRawFilter`（加速输出为 0 时仍补发非零 raw）与逐报告 `processFrame`（防止 XWayland 吞帧）。
-   - 在 Session D-Bus 上暴露 `/org/kde/KWin/PlasmaWinPointer`（接口 `top.hachimi2333.PlasmaWinPointer1`）。
-2. **`plasma-winpointer-session.service`**（`systemd --user` 安全启动门控与加载器）
-   - 启动前核对 `/usr/share/plasma-winpointer/compatibility.json`、系统 `dpkg` 中 `kwin-wayland`/`libkwin6` 版本、`/usr/lib/x86_64-linux-gnu/libkwin.so.6` 与 `/usr/bin/kwin_wayland` 的 SHA-256，并在插件工厂内校验进程内 ELF GNU Build ID。
-   - 首次安装校验通过后立即热加载生效；KWin 更新或升级覆盖已驻留旧模块时自动拦截并弹出桌面通知。
-3. **`plasma-winpointer`**（Kirigami QML 桌面控制面板）
-   - 提供「设置 / 设备 / 诊断」三页桌面面板、草稿编辑与显式「应用 / 撤销修改」、未保存关闭确认、外部编辑冲突检测、4096 条内存逐报告 trace 录制与诊断 JSON 导出。
-4. **`plasma-winpointer-ctl`**（轻量 CLI，不依赖 Qt Gui / QML）
-   - 支持 `status`、`doctor`、`enable|disable [--temporary]`、`config get|set`、`devices [include|exclude ID]`、`diagnostics`、`reset-state`、`raw-probe wayland|x11`。
+<p align="center"><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
 
-## 常用命令
+<p align="center">
+  <a href="#features">Features</a> |
+  <a href="#installation">Installation</a> |
+  <a href="#usage">Usage</a> |
+  <a href="#building-and-testing">Build &amp; Test</a> |
+  <a href="#documentation">Documentation</a> |
+  <a href="#license">License</a>
+</p>
+
+**Plasma WinPointer** brings the audited Windows 11 Q16.16 fixed-point pointer engine from [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux) to **Ubuntu / KDE Plasma 6 Wayland** as a native KWin C++ plugin, paired with a **Kirigami QML** desktop control panel, a lightweight CLI (`plasma-winpointer-ctl`), and standard Debian `.deb` packaging.
+
+## Features
+
+- **Exact Windows 11 pointer ballistics** — full **1–20** pointer speed levels and **Enhance Pointer Precision (EPP)** toggle, using the frozen Q16.16 fixed-point curve, upward-only segment transition smoothing, independent signed subpixel remainders, and session-wide shared state across physical mice.
+- **Preserved raw input for games** — dual-channel replay inside KWin keeps unaccelerated hardware counts untouched for Wayland `zwp_relative_pointer_v1` and XWayland `XI_RawMotion` (including `ZeroRawFilter` to prevent lost slow micro-movements and per-report `processFrame` for XWayland), while desktop and in-game 2D menu cursors keep Windows 11 acceleration.
+- **Wayland logical HiDPI alignment** — evaluates the engine at `96 DPI` in KWin's logical pixel coordinate space to avoid double-scaling on 125% / 150% / 200% and mixed-DPI multi-monitor setups, matching Windows 11 visual travel distance without entering mouse DPI or polling rate.
+- **Per-device control** — accelerates physical relative mice and lets you exclude individual devices by stable ID; touchpads, tablets, keyboards, and virtual devices pass through untouched.
+- **Kirigami GUI & lightweight CLI** — Plasma 6 Breeze desktop panel (`plasma-winpointer`) with draft/apply/revert workflow, conflict protection, and 4096-report diagnostic trace export, plus a zero-GUI CLI (`plasma-winpointer-ctl`).
+- **Safe `.deb` packaging & KWin upgrade guard** — built-in `dpkg`, SHA-256, and ELF GNU Build ID verification via `plasma-winpointer-session.service`; hot-loads immediately on fresh install (no logout required) and blocks mismatched loads cleanly after KWin updates.
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Platform | Ubuntu / Kubuntu, x86-64 (`amd64`) |
+| Session | KDE Plasma 6 / Wayland |
+| KWin | 6.7 and 6.8 series (`kwin-wayland`, `libkwin6`, and `kwin-dev` must match) |
+| Verified environment | Ubuntu 26.10 (`stonking`), KWin `4:6.7.5-0ubuntu1`, Qt `6.11.2` |
+
+> [!NOTE]
+> Because the module uses KWin internal interfaces and verifies ELF GNU Build IDs, it is bound to a specific KWin build. KWin 6.9 and newer are intentionally rejected until audited. After a KWin package update, rebuild and reinstall the `.deb` package.
+
+## Installation
+
+### 1. Install build and test dependencies
 
 ```bash
-# 打开 Kirigami 桌面控制面板
-plasma-winpointer
-
-# 查看运行状态与健康诊断
-plasma-winpointer-ctl status
-plasma-winpointer-ctl doctor
-
-# 启停与参数设置（--temporary 仅影响当前会话）
-plasma-winpointer-ctl enable
-plasma-winpointer-ctl disable --temporary
-plasma-winpointer-ctl config set pointer-speed 10/20
-plasma-winpointer-ctl config set enhance-pointer-precision on
-
-# 原始输入实时探针（验证游戏 Raw Input）
-plasma-winpointer-ctl raw-probe wayland
-plasma-winpointer-ctl raw-probe x11
-```
-
-## 构建 `.deb` 与安装（Ubuntu / Kubuntu x86_64 / KWin 6.7–6.8）
-
-```bash
-# 安装构建与测试依赖
 sudo apt install -y \
   g++ cmake ninja-build pkg-config dpkg-dev extra-cmake-modules \
   kwin-dev qt6-base-dev qt6-declarative-dev \
@@ -49,20 +52,112 @@ sudo apt install -y \
   libwayland-dev libwayland-bin wayland-protocols libinput-dev \
   libudev-dev libsystemd-dev libxkbcommon-dev libdrm-dev libepoxy-dev \
   libx11-dev libxi-dev libgtest-dev qml6-module-qtquick-dialogs
-
-# 一键编译、运行全套 CTest 并打包 .deb
-./scripts/build-deb.sh
-
-# 安装 .deb（首次安装校验通过后自动热加载生效，无需注销）
-sudo apt install -y ./build/plasma-winpointer_1.0.0_amd64.deb
-
-# 卸载（自动安全恢复 KWin 原生输入并卸载模块）
-sudo apt remove plasma-winpointer
 ```
 
-> 当系统通过 `apt` 更新了 `kwin-wayland` / `libkwin6` 时，模块会自动拒绝加载并弹出桌面通知；只需重新运行 `./scripts/build-deb.sh` 并 `sudo apt install ./build/plasma-winpointer_1.0.0_amd64.deb` 即可恢复兼容。
+### 2. Build, test, and package `.deb`
 
-## 许可证与致谢
+```bash
+./scripts/build-deb.sh
+```
 
-- 本项目原创代码基于 [MIT License](LICENSE) 发布。
-- 冻结的 Windows 11 指针算法引擎（[pointer_engine.hpp](src/core/pointer_engine.hpp)、[pointer_engine.cpp](src/core/pointer_engine.cpp)）与上游参考模型测试源自 [`windows-pointer-linux`](https://github.com/junaga/windows-pointer-linux)（提交 `0bdd644d420737a7aea506e252fc5e12db34c599`），遵循 **BSD 3-Clause License**，详见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 与 [LICENSES/BSD-3-Clause-windows-pointer-linux.txt](LICENSES/BSD-3-Clause-windows-pointer-linux.txt)。
+The script configures CMake, builds all targets, generates a matching `compatibility.json`, runs the full CTest suite, and produces `./build/plasma-winpointer_1.0.0_amd64.deb`.
+
+### 3. Install `.deb`
+
+```bash
+sudo apt install -y ./build/plasma-winpointer_1.0.0_amd64.deb
+```
+
+On a fresh install, `postinst` enables and starts `plasma-winpointer-session.service`, which verifies KWin compatibility and hot-loads the plugin immediately without logging out.
+
+Verify installation health:
+
+```bash
+plasma-winpointer-ctl doctor
+plasma-winpointer-ctl status
+```
+
+## Usage
+
+### Control panel (Kirigami QML)
+
+Open **Plasma WinPointer** from your application launcher, or run:
+
+```bash
+plasma-winpointer
+```
+
+Edits across **Settings**, **Devices**, and **Diagnostics** stay in a local draft until you click **应用 (Apply)**. Closing the window leaves the KWin module and session guard running in the background.
+
+### Command line (`plasma-winpointer-ctl`)
+
+```bash
+# Status and installation health check (doctor exits 0 when healthy)
+plasma-winpointer-ctl status
+plasma-winpointer-ctl doctor
+
+# Enable, disable, and configure settings
+plasma-winpointer-ctl enable
+plasma-winpointer-ctl disable --temporary
+plasma-winpointer-ctl config set pointer-speed 12/20
+plasma-winpointer-ctl config set enhance-pointer-precision off
+
+# Inspect devices, exclude a mouse, and check diagnostics
+plasma-winpointer-ctl devices
+plasma-winpointer-ctl devices exclude mouse-<id>
+plasma-winpointer-ctl diagnostics --json
+
+# Live raw input diagnostic probes
+plasma-winpointer-ctl raw-probe wayland
+plasma-winpointer-ctl raw-probe x11
+```
+
+User settings are stored in `~/.config/plasma-winpointer/config.json`.
+
+## KWin Updates & Uninstallation
+
+When `apt` updates `kwin-wayland` / `libkwin6`, the session loader automatically blocks loading the mismatched module and displays a desktop notification. Rebuild and reinstall from the source directory:
+
+```bash
+./scripts/build-deb.sh
+sudo apt install -y --reinstall ./build/plasma-winpointer_1.0.0_amd64.deb
+```
+
+If an older `.so` was already resident in the running KWin process during an upgrade, log out and log back in to switch to the newly installed module.
+
+To uninstall (automatically restores native KWin pointer input and unloads the module):
+
+```bash
+sudo apt remove plasma-winpointer
+# or remove package metadata as well
+sudo apt purge plasma-winpointer
+```
+
+## Building and Testing
+
+```bash
+# Full build, 44 CTests (engine, unit, RELRO capture, Kirigami GUI, nested KWin), and .deb
+./scripts/build-deb.sh
+
+# Engine-only build and tests (no Qt or KWin required)
+cmake -S . -B build-engine -G Ninja -DPW_BUILD_DESKTOP=OFF -DBUILD_TESTING=ON
+cmake --build build-engine --parallel 4
+ctest --test-dir build-engine --output-on-failure
+```
+
+## Documentation
+
+Detailed guides (in Chinese) and contributor rules:
+
+- [Architecture](docs/architecture.md) — module boundaries, ELF capture, Wayland 96-DPI alignment, and dual-channel raw input replay.
+- [User Guide](docs/usage.md) — Kirigami GUI workflow, CLI reference, device exclusion, trace export, and raw probes.
+- [Installation & Troubleshooting](docs/installation.md) — `.deb` lifecycle, KWin upgrades, status fields, and installed file manifest.
+- [Algorithm Origin](docs/algorithm-origin.md) — upstream `windows-pointer-linux` provenance, frozen hashes, and HiDPI math.
+- [Testing & Validation](docs/testing.md) — test layers, nested KWin isolation, and Ubuntu 26.10 verification records.
+- [Development Guidelines](AGENTS.md) — frozen invariants, dependency boundaries, systemd rules, and delivery workflow.
+
+## License
+
+Original project code is licensed under the [MIT License](LICENSE).
+
+The frozen Windows 11 pointer engine (`src/core/pointer_engine.{hpp,cpp}`) and upstream conformance tests are derived from [`windows-pointer-linux`](https://github.com/junaga/windows-pointer-linux) and licensed under the **BSD 3-Clause License**. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and [LICENSES/BSD-3-Clause-windows-pointer-linux.txt](LICENSES/BSD-3-Clause-windows-pointer-linux.txt) for full copyright notices and disclaimers.
