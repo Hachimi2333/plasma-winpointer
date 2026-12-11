@@ -1,0 +1,13 @@
+[Unit]
+Description=Plasma WinPointer - KWin compatibility check and session loader
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+Type=simple
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/plasma-winpointer-ctl internal-watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=plasma-workspace.target

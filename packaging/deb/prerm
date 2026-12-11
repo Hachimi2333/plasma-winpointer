@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
+    if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+        systemctl --global disable plasma-winpointer-session.service >/dev/null 2>&1 || true
+
+        if command -v loginctl >/dev/null 2>&1; then
+            for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+                [ -n "$uid" ] || continue
+                [ "$uid" -ge 1000 ] 2>/dev/null || continue
+                if [ -S "/run/user/$uid/bus" ]; then
+                    user=$(id -nu "$uid" 2>/dev/null || true)
+                    if [ -n "$user" ]; then
+                        su -s /bin/sh "$user" -c "XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus systemctl --user stop plasma-winpointer-session.service" >/dev/null 2>&1 || true
+                        su -s /bin/sh "$user" -c "XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus /usr/bin/plasma-winpointer-ctl internal-shutdown" >/dev/null 2>&1 || true
+                    fi
+                fi
+            done
+        fi
+    fi
+fi
+
+exit 0

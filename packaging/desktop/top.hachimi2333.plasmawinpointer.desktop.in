@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Plasma WinPointer
+GenericName=Windows 11 Pointer Acceleration
+Comment=Configure Windows 11 pointer ballistics and raw input preservation for KDE Plasma Wayland
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/plasma-winpointer
+Icon=plasma-winpointer
+Terminal=false
+Categories=Settings;HardwareSettings;Qt;KDE;
+Keywords=mouse;pointer;acceleration;windows;ballistics;kwin;wayland;epp;
+StartupNotify=true
+SingleMainWindow=true

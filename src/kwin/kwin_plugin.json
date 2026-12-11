@@ -1,0 +1,9 @@
+{
+	"KPlugin": {
+		"Name": "Plasma WinPointer",
+		"Description": "Windows 11 pointer ballistics with unchanged application raw motion",
+		"Version": "1.0.0",
+		"EnabledByDefault": false,
+		"License": "MIT"
+	}
+}
